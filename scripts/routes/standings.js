@@ -1,4 +1,5 @@
 import {getLatestStandingsForSeason, getResponsesData} from "../shared/utils.js";
+import {getSeasons} from "./schedule.js";
 
 /**
  * Returns the latest team standings with added data for the given season.
@@ -10,27 +11,37 @@ import {getLatestStandingsForSeason, getResponsesData} from "../shared/utils.js"
  * @throws Error HTTP error if fetching the data fails.
  */
 export async function getStandings(season) {
-    let responses = await Promise.all([
-        fetch(`https://api.nhle.com/stats/rest/en/team/summary?cayenneExp=seasonId=${season}`),
-        fetch(`https://api.nhle.com/stats/rest/en/team/penalties?cayenneExp=seasonId=${season}`),
-        fetch(`https://api.nhle.com/stats/rest/en/team/powerplay?cayenneExp=seasonId=${season}`),
-        fetch(`https://api.nhle.com/stats/rest/en/team/penaltykill?cayenneExp=seasonId=${season}`),
-        fetch(`https://api.nhle.com/stats/rest/en/team/faceoffwins?cayenneExp=seasonId=${season}`),
-        fetch("https://api-web.nhle.com/v1/standings-season")
-    ]);
-    let data = await getResponsesData(responses);
-    let shotData = data[0].data;
-    let penaltyData = data[1].data;
-    let powerPlayData = data[2].data;
-    let penaltyKillData = data[3].data;
-    let faceOffData = data[4].data;
-    let seasons = data[5].seasons;
+    let seasons = await getSeasons();
+    if (seasons.error) {
+        console.error(`${new Date().toLocaleString()}:`, "Error fetching seasons:", seasons.error.message);
+        throw new Error("HTTP error");
+    }
     let standings = await getLatestStandingsForSeason(season, seasons);
     if (standings.error) {
         console.error(`${new Date().toLocaleString()}:`, "Error fetching latest standings:", standings.error.message);
         throw new Error("HTTP error");
     }
-    addDataToStandings(standings.data, shotData, penaltyData, powerPlayData, penaltyKillData, faceOffData);
+    addDataToStandings(standings.data);
+    try {
+        let responses = await Promise.all([
+            fetch(`https://api.nhle.com/stats/rest/en/team/summary?cayenneExp=seasonId=${season}`),
+            fetch(`https://api.nhle.com/stats/rest/en/team/penalties?cayenneExp=seasonId=${season}`),
+            fetch(`https://api.nhle.com/stats/rest/en/team/powerplay?cayenneExp=seasonId=${season}`),
+            fetch(`https://api.nhle.com/stats/rest/en/team/penaltykill?cayenneExp=seasonId=${season}`),
+            fetch(`https://api.nhle.com/stats/rest/en/team/faceoffwins?cayenneExp=seasonId=${season}`)
+            // fetch("https://api-web.nhle.com/v1/standings-season")
+        ]);
+        let data = await getResponsesData(responses);
+        let shotData = data[0].data;
+        let penaltyData = data[1].data;
+        let powerPlayData = data[2].data;
+        let penaltyKillData = data[3].data;
+        let faceOffData = data[4].data;
+        // let seasons = data[5].seasons;
+        addDataToStandings(standings.data, shotData, penaltyData, powerPlayData, penaltyKillData, faceOffData);
+    } catch (error) {
+        console.warn(`${new Date().toLocaleString()}:`, "Error fetching additional data for standings:", error);
+    }
     return standings.data;
 }
 
@@ -44,7 +55,7 @@ export async function getStandings(season) {
  * @param penaltyKillData Penalty kill data (penalty kill percentage).
  * @param faceOffData Face-off data (face-off win percentage).
  */
-function addDataToStandings(standings, shotData, penaltyData, powerPlayData, penaltyKillData, faceOffData) {
+function addDataToStandings(standings, shotData = [], penaltyData = [], powerPlayData = [], penaltyKillData = [], faceOffData = []) {
     shotData.sort((a, b) => a.teamFullName.localeCompare(b.teamFullName));
     penaltyData.sort((a, b) => a.teamFullName.localeCompare(b.teamFullName));
     powerPlayData.sort((a, b) => a.teamFullName.localeCompare(b.teamFullName));
